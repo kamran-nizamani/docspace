@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canReadDocument, visibleDocuments, ownedDocuments, sharedDocuments,
-  shareDocument, removeShare, normalizeTitle, markdownToHtml, plainTextToHtml
+  shareDocument, removeShare, editOwnedDocument, normalizeTitle, markdownToHtml, plainTextToHtml
 } from './documents.js';
 
 const docs = [
@@ -45,5 +45,25 @@ describe('input and import helpers', () => {
   });
   it('escapes plain text before importing it as HTML', () => {
     expect(plainTextToHtml('<script>alert(1)</script>')).toContain('&lt;script&gt;');
+  });
+});
+
+describe('owner-only document edits', () => {
+  it('preserves the original state when a viewer or unrelated account tries to edit', () => {
+    expect(editOwnedDocument(docs, 'one', 'sara', { title: 'Changed' })).toBe(docs);
+    expect(editOwnedDocument(docs, 'one', 'alex', { content: 'Changed' })).toBe(docs);
+    expect(editOwnedDocument(docs, 'missing', 'kamran', { title: 'Changed' })).toBe(docs);
+  });
+  it('does not update unchanged content or title on focus and blur', () => {
+    expect(editOwnedDocument(docs, 'one', 'kamran', { title: 'Owned' })).toBe(docs);
+  });
+  it('persists real owner changes without modifying sharing or other documents', () => {
+    const updated = editOwnedDocument(docs, 'one', 'kamran', {
+      title: 'Renamed', content: '<p>New</p>', ownerId: 'alex', sharedWith: []
+    });
+    expect(updated[0]).toMatchObject({ title: 'Renamed', content: '<p>New</p>', ownerId: 'kamran', sharedWith: ['sara'] });
+    expect(updated[0].updatedAt).not.toBe(docs[0].updatedAt);
+    expect(updated[1]).toBe(docs[1]);
+    expect(docs[0].title).toBe('Owned');
   });
 });
