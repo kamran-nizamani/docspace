@@ -39,6 +39,21 @@ export function normalizeTitle(title) {
   return String(title ?? '').trim().slice(0, 120) || 'Untitled document';
 }
 
+// Apply editor changes only to the owning demo account. A no-op must not
+// reorder documents or make a read-only visit look like an edit.
+export function editOwnedDocument(documents, documentId, userId, patch) {
+  const doc = documents.find((item) => item.id === documentId && item.ownerId === userId);
+  if (!doc) return documents;
+  const changes = Object.fromEntries(
+    ['title', 'content'].filter((key) => Object.hasOwn(patch, key) && patch[key] !== doc[key])
+      .map((key) => [key, patch[key]])
+  );
+  if (!Object.keys(changes).length) return documents;
+  return documents.map((item) => item === doc
+    ? { ...item, ...changes, updatedAt: new Date().toISOString() }
+    : item);
+}
+
 export function shareDocument(documents, documentId, ownerId, targetUserId) {
   return documents.map((doc) => {
     if (doc.id !== documentId || doc.ownerId !== ownerId || targetUserId === ownerId) return doc;
