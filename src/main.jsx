@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import {
   DEMO_USERS, loadWorkspace, saveWorkspace, makeDocument, normalizeTitle,
-  ownedDocuments, sharedDocuments, shareDocument, removeShare, canReadDocument,
+  ownedDocuments, sharedDocuments, shareDocument, removeShare, canReadDocument, editOwnedDocument,
   markdownToHtml, plainTextToHtml, htmlToMarkdown
 } from './lib/documents.js';
 import './styles.css';
@@ -83,7 +83,7 @@ function App() {
 
   function notify(message) { setToast(message); }
   function updateDoc(id, patch) {
-    setDocuments((current) => current.map((doc) => doc.id === id ? { ...doc, ...patch, updatedAt: new Date().toISOString() } : doc));
+    setDocuments((current) => editOwnedDocument(current, id, userId, patch));
   }
   function createNew() {
     const doc = makeDocument(userId, 'Untitled document', '<h1>Untitled document</h1><p>Start writing something great...</p>');
@@ -112,12 +112,13 @@ function App() {
     setRenameMode(false);
   }
   function format(command, value) {
-    editorRef.current?.focus();
+    if (!activeDoc || activeDoc.ownerId !== userId || !editorRef.current) return;
+    editorRef.current.focus();
     document.execCommand(command, false, value || null);
     if (activeDoc && editorRef.current) updateDoc(activeDoc.id, { content: editorRef.current.innerHTML });
   }
   function handleEditorInput(event) {
-    if (!activeDoc) return;
+    if (!activeDoc || activeDoc.ownerId !== userId) return;
     updateDoc(activeDoc.id, { content: event.currentTarget.innerHTML });
   }
   async function importFile(event) {
@@ -287,21 +288,21 @@ function App() {
                   </div>
                 </div>
                 <div className="format-toolbar" role="toolbar" aria-label="Text formatting">
-                  <button className="format-select" onClick={() => format('formatBlock', 'P')}>Paragraph <ChevronDown size={13} /></button>
+                  <button className="format-select" disabled={!isOwner} onClick={() => format('formatBlock', 'P')}>Paragraph <ChevronDown size={13} /></button>
                   <span className="format-divider" />
-                  <button className="format-btn" aria-label="Bold" title="Bold (Ctrl+B)" onMouseDown={(e) => e.preventDefault()} onClick={() => format('bold')}><Bold size={17} /></button>
-                  <button className="format-btn" aria-label="Italic" title="Italic (Ctrl+I)" onMouseDown={(e) => e.preventDefault()} onClick={() => format('italic')}><Italic size={17} /></button>
-                  <button className="format-btn" aria-label="Underline" title="Underline (Ctrl+U)" onMouseDown={(e) => e.preventDefault()} onClick={() => format('underline')}><Underline size={17} /></button>
+                  <button className="format-btn" disabled={!isOwner} aria-label="Bold" title="Bold (Ctrl+B)" onMouseDown={(e) => e.preventDefault()} onClick={() => format('bold')}><Bold size={17} /></button>
+                  <button className="format-btn" disabled={!isOwner} aria-label="Italic" title="Italic (Ctrl+I)" onMouseDown={(e) => e.preventDefault()} onClick={() => format('italic')}><Italic size={17} /></button>
+                  <button className="format-btn" disabled={!isOwner} aria-label="Underline" title="Underline (Ctrl+U)" onMouseDown={(e) => e.preventDefault()} onClick={() => format('underline')}><Underline size={17} /></button>
                   <span className="format-divider" />
-                  <button className="format-btn" aria-label="Heading 1" title="Heading 1" onMouseDown={(e) => e.preventDefault()} onClick={() => format('formatBlock', 'H1')}><span className="heading-icon">H1</span></button>
-                  <button className="format-btn" aria-label="Heading 2" title="Heading 2" onMouseDown={(e) => e.preventDefault()} onClick={() => format('formatBlock', 'H2')}><span className="heading-icon">H2</span></button>
+                  <button className="format-btn" disabled={!isOwner} aria-label="Heading 1" title="Heading 1" onMouseDown={(e) => e.preventDefault()} onClick={() => format('formatBlock', 'H1')}><span className="heading-icon">H1</span></button>
+                  <button className="format-btn" disabled={!isOwner} aria-label="Heading 2" title="Heading 2" onMouseDown={(e) => e.preventDefault()} onClick={() => format('formatBlock', 'H2')}><span className="heading-icon">H2</span></button>
                   <span className="format-divider" />
-                  <button className="format-btn" aria-label="Bulleted list" title="Bulleted list" onMouseDown={(e) => e.preventDefault()} onClick={() => format('insertUnorderedList')}><List size={18} /></button>
-                  <button className="format-btn" aria-label="Numbered list" title="Numbered list" onMouseDown={(e) => e.preventDefault()} onClick={() => format('insertOrderedList')}><ListOrdered size={18} /></button>
+                  <button className="format-btn" disabled={!isOwner} aria-label="Bulleted list" title="Bulleted list" onMouseDown={(e) => e.preventDefault()} onClick={() => format('insertUnorderedList')}><List size={18} /></button>
+                  <button className="format-btn" disabled={!isOwner} aria-label="Numbered list" title="Numbered list" onMouseDown={(e) => e.preventDefault()} onClick={() => format('insertOrderedList')}><ListOrdered size={18} /></button>
                   <div className="toolbar-spacer" />
-                  <span className="format-hint">Editing</span>
+                  <span className="format-hint">{isOwner ? 'Editing' : 'View only'}</span>
                 </div>
-                <div className={'editable-content ' + (!isOwner ? 'read-only' : '')} ref={editorRef} contentEditable={isOwner} suppressContentEditableWarning onInput={handleEditorInput} onBlur={() => { if (activeDoc && editorRef.current) updateDoc(activeDoc.id, { content: editorRef.current.innerHTML }); }} role="textbox" aria-label="Document content" aria-multiline="true" data-placeholder="Start writing your document..." />
+                <div className={'editable-content ' + (!isOwner ? 'read-only' : '')} ref={editorRef} contentEditable={isOwner} suppressContentEditableWarning onInput={handleEditorInput} onBlur={() => { if (isOwner && activeDoc && editorRef.current) updateDoc(activeDoc.id, { content: editorRef.current.innerHTML }); }} role="textbox" aria-label="Document content" aria-multiline="true" data-placeholder="Start writing your document..." />
                 {!isOwner && <div className="read-only-note"><LockKeyhole size={14} /> You have view access in this demo.</div>}
                 <div className="paper-footer"><span>DOCSPACE EDITOR</span><span>{htmlToMarkdown(activeDoc.content).split(/\s+/).filter(Boolean).length} words</span></div>
               </div>
